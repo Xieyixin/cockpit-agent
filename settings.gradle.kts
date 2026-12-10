@@ -10,6 +10,7 @@ pluginManagement {
     }
 }
 
+// 依赖仓库同样优先走阿里云镜像,禁止子模块自己声明仓库。
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -21,4 +22,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "cockpit-agent"
-include(":app", ":agent-core")
+include(":app", ":agent-core", ":mcp-core", ":mcp-server")

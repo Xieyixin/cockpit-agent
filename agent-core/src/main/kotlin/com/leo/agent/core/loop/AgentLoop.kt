@@ -14,8 +14,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * 最小 Agent Loop：
- * 模型流式输出 -> 收集 tool calls -> 审批 -> 执行工具 -> 结果回填 -> 下一轮。
+ * 最小 Agent Loop:模型流式输出 -> 收集工具调用 -> 审批 -> 执行 -> 结果回填 -> 下一轮。
+ *
+ * @param llm 模型客户端
+ * @param tools 可用工具注册表
+ * @param approvalGate 审批闸门,高风险工具执行前调用
+ * @param contextManager 发送给模型前的历史裁剪器
+ * @param maxSteps 最多循环轮数,防止死循环
  */
 class AgentLoop(
     private val llm: LlmClient,
@@ -25,6 +30,7 @@ class AgentLoop(
     private val maxSteps: Int = 8,
 ) {
 
+    /** 执行一轮用户请求,持续发事件直到完成或失败。 */
     fun run(session: AgentSession, userInput: String): Flow<AgentEvent> = flow {
         session.add(ChatMessage.User(userInput))
         var step = 0
@@ -32,6 +38,7 @@ class AgentLoop(
         while (step < maxSteps) {
             step++
 
+            // 收集本轮模型的文本和工具调用。
             val text = StringBuilder()
             val toolCalls = mutableListOf<ToolCall>()
             var failure: String? = null
@@ -59,19 +66,23 @@ class AgentLoop(
                 return@flow
             }
 
+            // 先把模型这一轮回复写入历史,再执行工具。
             session.add(ChatMessage.Assistant(text.toString(), toolCalls.toList()))
             if (text.isNotBlank()) {
                 emit(AgentEvent.AssistantCompleted(text.toString()))
             }
 
+            // 没有工具调用说明任务结束。
             if (toolCalls.isEmpty()) {
                 emit(AgentEvent.Completed(text.toString()))
                 return@flow
             }
 
+            // 依次执行本轮所有工具调用。
             for (call in toolCalls) {
                 val tool = tools.get(call.name)
                 if (tool == null) {
+                    // 模型编造了不存在的工具,回填错误让它自行修正。
                     val unknownSpec = ToolSpec(
                         name = call.name,
                         description = "未知工具",
@@ -86,6 +97,7 @@ class AgentLoop(
 
                 emit(AgentEvent.ToolStarted(call, tool.spec))
 
+                // 高风险工具先暂停,等待用户审批。
                 if (tool.spec.requiresApproval) {
                     emit(AgentEvent.ApprovalRequested(call, tool.spec))
                     val approved = approvalGate.approve(ApprovalRequest(call, tool.spec))
@@ -99,6 +111,7 @@ class AgentLoop(
                     }
                 }
 
+                // 执行工具,异常统一转成错误结果回填给模型。
                 val result = try {
                     tool.execute(call.arguments)
                 } catch (cancel: CancellationException) {

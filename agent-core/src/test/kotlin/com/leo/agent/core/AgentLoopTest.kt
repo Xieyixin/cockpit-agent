@@ -11,13 +11,16 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
+/** AgentLoop 的核心行为测试。 */
 class AgentLoopTest {
 
+    /** 构造无延迟的测试运行时,避免等待流式动画。 */
     private fun runtime(gate: ApprovalGate): AgentRuntime = DemoAgent.create(
         approvalGate = gate,
         llm = MockLlmClient(stepDelayMs = 0, tokenDelayMs = 0),
     )
 
+    /** 出行规划应依次调用车况、天气、日历并正常结束。 */
     @Test
     fun `trip flow runs through tools and completes`() = runBlocking {
         val events = mutableListOf<AgentEvent>()
@@ -32,6 +35,7 @@ class AgentLoopTest {
         assertTrue(events.last() is AgentEvent.Completed)
     }
 
+    /** 用户拒绝写操作后,工具结果应标记失败,循环仍能收尾。 */
     @Test
     fun `denied tool is reported and loop still completes`() = runBlocking {
         val events = mutableListOf<AgentEvent>()
@@ -55,6 +59,7 @@ class AgentLoopTest {
         assertTrue(events.last() is AgentEvent.Completed)
     }
 
+    /** 行驶中开窗即使审批通过,也应被工具层安全策略拦截。 */
     @Test
     fun `safety critical tool is blocked while driving`() = runBlocking {
         val events = mutableListOf<AgentEvent>()

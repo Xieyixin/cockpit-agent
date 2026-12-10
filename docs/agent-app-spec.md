@@ -6,7 +6,7 @@
 
 ## 1. 定位
 
-**一句话**：用手机做一个自己实现 Agent Loop 的座舱出行助手，验证工具协议、风险审批、上下文与可观测性，之后再移植到座舱。
+**一句话**：用手机做一个自己实现 Agent Loop 的座舱出行助手，验证 MCP 工具协议、风险审批、上下文与可观测性，之后再移植到座舱。
 
 **它不是**：不是通用聊天 App，不是最终车控产品，不是套壳大模型。
 
@@ -39,14 +39,16 @@
 Compose UI
   │  UiItem / ChatUiState（StateFlow）
   ▼
-ChatViewModel
-  │  实现 ApprovalGate，把挂起审批暴露给弹层
+ChatViewModel ── ApprovalGate（把挂起审批暴露给弹层）
   ▼
-AgentLoop（agent-core，纯 Kotlin）
-  ├── LlmClient        MockLlmClient / 真实适配器（SSE）
-  ├── ToolRegistry     ToolSpec + Tool 实现
-  ├── ApprovalGate     按 ToolSpec.risk 暂停
-  └── ContextManager   裁剪发给模型的历史
+McpAgentRuntime
+  ├── McpClient ── JSON-RPC over stdio ──► McpServer（进程内）
+  │                                           └── ToolRegistry → 5 个工具
+  └── AgentLoop（agent-core，纯 Kotlin）
+        ├── LlmClient        MockLlmClient / 真实适配器（SSE）
+        ├── ToolRegistry     McpToolAdapter × N
+        ├── ApprovalGate     按客户端风险策略暂停
+        └── ContextManager   裁剪发给模型的历史
   ▼
 AgentSession           完整历史（跨轮次）
 ```
@@ -55,8 +57,10 @@ AgentSession           完整历史（跨轮次）
 
 | 模块 | 职责 | 依赖 |
 |---|---|---|
-| `agent-core` | Loop、消息模型、工具协议、审批、上下文 | 只依赖 coroutines + serialization |
-| `app` | Compose UI、ViewModel、权限、Android 工具适配 | `agent-core` |
+| `agent-core` | Loop、消息模型、工具抽象、审批、上下文 | 只依赖 coroutines + serialization |
+| `mcp-core` | JSON-RPC、stdio 传输、MCP 客户端/服务端、工具适配 | `agent-core` |
+| `mcp-server` | 独立 stdio MCP Server | `mcp-core`、`agent-core` |
+| `app` | Compose UI、ViewModel、进程内 MCP 组装 | `agent-core`、`mcp-core` |
 | 未来 `tools-android` | Calendar / Notification / Intent / 车控适配 | Android SDK |
 
 核心契约：
@@ -65,8 +69,12 @@ AgentSession           完整历史（跨轮次）
 - `Tool.execute(args): ToolResult`
 - `AgentLoop.run(session, input): Flow<AgentEvent>`
 - `ApprovalGate.approve(request): Boolean`
+- `McpClient.initialize / listTools / callTool`
+- `McpToolAdapter.execute(args): ToolResult`
 
 ## 4. 工具清单与 Schema
+
+工具不再由 App 直接注册：`McpServer` 通过 `tools/list` 暴露，客户端启动时发现并包装成 `McpToolAdapter`。下表是服务端返回的 `inputSchema` 与本地风险策略。
 
 | 工具 | 作用 | 关键参数 | 风险 | 审批 | 副作用 |
 |---|---|---|---|---|---|
@@ -126,6 +134,8 @@ AgentSession           完整历史（跨轮次）
 | `IRREVERSIBLE` | 必须审批 | 创建日程、发消息 | 写入外部系统 |
 | `SAFETY_CRITICAL` | 审批 + 运行时二次校验 | 行驶中开窗 | 审批不能替代安全校验 |
 
+**MCP 信任边界**：服务端的 `annotations` 和 `_meta.risk` 只是提示，不能作为审批依据。客户端 `McpRiskPolicy` 对已知工具使用本地白名单；未知工具默认按 `IRREVERSIBLE` 处理，必须审批。
+
 **纵深防御**：
 
 1. **策略层**：`ToolSpec.risk` 决定是否暂停，统一在 `AgentLoop` 执行。
@@ -154,7 +164,7 @@ AgentSession           完整历史（跨轮次）
 
 ## 7. Demo 脚本（约 2 分钟）
 
-1. **0:00–0:15**：介绍“自己写的 Agent Loop，不是套壳”。
+1. **0:00–0:15**：介绍“自己写的 Agent Loop + MCP 工具层，不是套壳”。
 2. **0:15–0:55**：输入“明早送孩子上学，然后去机场”，展示三张工具卡依次变绿，弹出日历审批，点允许，给出规划。
 3. **0:55–1:20**：输入“把车窗打开透透气”，展示安全关键审批，点允许后被车速策略拒绝，Agent 解释。
 4. **1:20–1:40**：打开工具卡“详情”，展示参数与执行结果。
@@ -163,6 +173,8 @@ AgentSession           完整历史（跨轮次）
 ## 8. 验收标准
 
 - `:agent-core:test` 全绿，至少覆盖：正常流程、拒绝写操作、安全拦截。
+- `:mcp-core:test` 全绿，至少覆盖：握手、`tools/list`、`tools/call`、客户端风险覆盖。
+- 独立 `:mcp-server` 能通过 stdio 完成一次 `initialize → tools/list → tools/call`。
 - `:app:assembleDebug` 通过。
 - 三条流程在真机可完整演示。
 - 审批允许/拒绝路径都正确。
@@ -175,7 +187,7 @@ AgentSession           完整历史（跨轮次）
 |---|---|
 | W1 Function Calling | 工具 schema、三条流程、Compose 聊天页 |
 | W2 Harness 核心 | 真实 LLM 适配器、SSE、设置/BYOK、会话持久化 |
-| W3 MCP | MCP 客户端（选做）、语音、记忆 |
+| W3 MCP | MCP 客户端（已提前完成）、语音、记忆 |
 | W4 通信协议 | 取消/重连、结构化卡片、车机横屏、Inspector v1 |
 | W5 安全合规 | 风险引擎深化、审计日志、红队用例 |
 | W6 可观测性 | Inspector v2、token/延迟指标、trace |
@@ -184,7 +196,7 @@ AgentSession           完整历史（跨轮次）
 
 ## 10. 非目标与风险
 
-**非目标（v1）**：真实车控、真实日历写入、无障碍自动化、多 Agent、MCP 全量接入。
+**非目标（v1）**：真实车控、真实日历写入、无障碍自动化、多 Agent、MCP 全量能力（资源、提示词、采样等），只实现工具调用链路。
 
 **风险**：
 

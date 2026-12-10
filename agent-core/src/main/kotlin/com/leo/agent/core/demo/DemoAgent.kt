@@ -13,7 +13,9 @@ import com.leo.agent.core.tool.ToolRegistry
 import com.leo.agent.core.tool.WeatherTool
 import com.leo.agent.core.tool.WindowTool
 
+/** 演示用系统提示词。 */
 object Prompts {
+    /** 座舱助手的角色、工作方式和安全规则。 */
     val COCKPIT = """
         你是「CoPilot」，一个运行在手机上的座舱出行助手原型。
 
@@ -27,14 +29,20 @@ object Prompts {
     """.trimIndent()
 }
 
+/** 组装好的一套 Agent 运行时,便于 App 和测试复用。 */
 data class AgentRuntime(
+    /** Agent 循环。 */
     val loop: AgentLoop,
+    /** 模拟车辆状态。 */
     val car: MockCarState,
+    /** 已注册的工具。 */
     val registry: ToolRegistry,
 )
 
+/** 演示用 Agent 工厂。 */
 object DemoAgent {
 
+    /** 创建默认的座舱 Agent:5 个 mock 工具 + 可注入的模型和审批。 */
     fun create(
         approvalGate: ApprovalGate = AutoApproveGate,
         llm: LlmClient = MockLlmClient(),

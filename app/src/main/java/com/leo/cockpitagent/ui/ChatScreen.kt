@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.leo.agent.core.loop.ApprovalRequest
 import com.leo.agent.core.model.RiskLevel
 
+/** 聊天主界面:消息流、输入栏和审批弹窗。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -76,9 +77,13 @@ fun ChatScreen(
     onDeny: () -> Unit,
     onReset: () -> Unit,
 ) {
+    // 消息列表滚动状态。
     val listState = rememberLazyListState()
+
+    // 最后一条助手消息的长度,用于流式输出时持续滚动到底部。
     val lastAssistantLength = (state.items.lastOrNull() as? UiItem.Assistant)?.text?.length ?: 0
 
+    // 新消息或流式文本增长时自动滚到底部。
     LaunchedEffect(state.items.size, lastAssistantLength) {
         if (state.items.isNotEmpty()) {
             listState.animateScrollToItem(state.items.lastIndex)
@@ -100,6 +105,7 @@ fun ChatScreen(
                     }
                 },
                 actions = {
+                    // 运行中显示一个小进度圈。
                     if (state.running) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
@@ -107,17 +113,9 @@ fun ChatScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
-                        contentColor = MaterialTheme.colorScheme.secondary,
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(
-                            "MOCK",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
+
+                    // MCP 工具层连接状态。
+                    McpBadge(state.mcp)
                     IconButton(onClick = onReset) {
                         Icon(Icons.Default.Refresh, contentDescription = "重置会话")
                     }
@@ -143,9 +141,11 @@ fun ChatScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // 没有消息时展示欢迎卡片和建议问句。
             if (state.items.isEmpty()) {
                 item(key = "welcome") {
                     WelcomeCard(
+                        enabled = state.mcp is McpStatus.Connected,
                         onSuggestion = { suggestion ->
                             onInputChange(suggestion)
                             onSend()
@@ -154,6 +154,7 @@ fun ChatScreen(
                 }
             }
 
+            // 按类型渲染消息、助手回复和工具卡片。
             items(items = state.items, key = { it.id }) { item ->
                 when (item) {
                     is UiItem.User -> UserBubble(item)
@@ -162,12 +163,14 @@ fun ChatScreen(
                 }
             }
 
+            // 错误信息固定放在列表末尾。
             state.error?.let { message ->
                 item(key = "error") { ErrorCard(message) }
             }
         }
     }
 
+    // 有审批请求时覆盖显示确认弹窗。
     state.approval?.let { request ->
         ApprovalDialog(
             request = request,
@@ -177,8 +180,12 @@ fun ChatScreen(
     }
 }
 
+/** 空会话时的欢迎卡片和快捷指令。 */
 @Composable
-private fun WelcomeCard(onSuggestion: (String) -> Unit) {
+private fun WelcomeCard(
+    enabled: Boolean,
+    onSuggestion: (String) -> Unit,
+) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -191,7 +198,7 @@ private fun WelcomeCard(onSuggestion: (String) -> Unit) {
         ) {
             Text("你好，我是 CoPilot", style = MaterialTheme.typography.titleMedium)
             Text(
-                "这是座舱 Agent 的手机验证端：自己实现的 Agent Loop + 工具协议 + 风险审批。当前使用确定性 Mock 模型，不花 API 费用。",
+                "这是座舱 Agent 的手机验证端：自己实现的 Agent Loop + MCP 工具协议 + 风险审批。模型使用确定性 Mock，工具通过 MCP 发现和调用，不花 API 费用。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -205,6 +212,7 @@ private fun WelcomeCard(onSuggestion: (String) -> Unit) {
             ).forEach { suggestion ->
                 OutlinedButton(
                     onClick = { onSuggestion(suggestion) },
+                    enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -218,6 +226,7 @@ private fun WelcomeCard(onSuggestion: (String) -> Unit) {
     }
 }
 
+/** 右对齐的用户消息气泡。 */
 @Composable
 private fun UserBubble(item: UiItem.User) {
     Row(
@@ -239,6 +248,7 @@ private fun UserBubble(item: UiItem.User) {
     }
 }
 
+/** 左对齐的助手消息气泡,流式输出时带光标。 */
 @Composable
 private fun AssistantBubble(item: UiItem.Assistant) {
     Row(
@@ -274,10 +284,13 @@ private fun AssistantBubble(item: UiItem.Assistant) {
     }
 }
 
+/** 工具调用卡片,展示名称、风险、状态和参数,可展开结果。 */
 @Composable
 private fun ToolCard(item: UiItem.Tool) {
+    // 是否展开查看完整参数和执行结果。
     var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
 
+    // 不同执行状态用不同颜色。
     val statusColor = when (item.status) {
         ToolStatus.AWAITING -> MaterialTheme.colorScheme.tertiary
         ToolStatus.RUNNING -> MaterialTheme.colorScheme.secondary
@@ -335,6 +348,7 @@ private fun ToolCard(item: UiItem.Tool) {
                 }
             }
 
+            // 参数 JSON,折叠时最多两行。
             Text(
                 text = item.arguments,
                 style = MaterialTheme.typography.bodySmall,
@@ -344,6 +358,7 @@ private fun ToolCard(item: UiItem.Tool) {
                 overflow = TextOverflow.Ellipsis,
             )
 
+            // 展开后显示完整执行结果。
             AnimatedVisibility(visible = expanded && item.result != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HorizontalDivider(
@@ -365,8 +380,32 @@ private fun ToolCard(item: UiItem.Tool) {
     }
 }
 
+/** MCP 工具层状态徽标。 */
+@Composable
+private fun McpBadge(status: McpStatus) {
+    val (text, color) = when (status) {
+        McpStatus.Connecting -> "MCP …" to MaterialTheme.colorScheme.tertiary
+        is McpStatus.Connected -> "MCP ${status.toolCount}" to MaterialTheme.colorScheme.secondary
+        is McpStatus.Failed -> "MCP 失败" to MaterialTheme.colorScheme.error
+    }
+
+    Surface(
+        color = color.copy(alpha = 0.14f),
+        contentColor = color,
+        shape = RoundedCornerShape(8.dp),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+/** 风险等级小标签。 */
 @Composable
 private fun RiskBadge(risk: RiskLevel) {
+    // 安全关键用错误色,其余用强调色。
     val color = when (risk) {
         RiskLevel.READ -> MaterialTheme.colorScheme.secondary
         RiskLevel.REVERSIBLE -> MaterialTheme.colorScheme.tertiary
@@ -387,6 +426,7 @@ private fun RiskBadge(risk: RiskLevel) {
     }
 }
 
+/** 错误提示卡片。 */
 @Composable
 private fun ErrorCard(message: String) {
     Card(
@@ -404,6 +444,7 @@ private fun ErrorCard(message: String) {
     }
 }
 
+/** 高风险工具执行前的确认弹窗。 */
 @Composable
 private fun ApprovalDialog(
     request: ApprovalRequest,
@@ -436,6 +477,7 @@ private fun ApprovalDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+                // 展示完整参数,让用户知道将发生什么。
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(8.dp),
@@ -465,12 +507,16 @@ private fun ApprovalDialog(
     )
 }
 
+/** 底部输入栏。 */
 @Composable
 private fun InputBar(
     state: ChatUiState,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
+    // MCP 已连接、没有任务在跑、输入非空时才允许发送。
+    val canSend = !state.running && state.input.isNotBlank() && state.mcp is McpStatus.Connected
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
@@ -487,17 +533,25 @@ private fun InputBar(
                 value = state.input,
                 onValueChange = onInputChange,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("说说你想让车做什么…") },
+                placeholder = {
+                    Text(
+                        if (state.mcp is McpStatus.Connecting) {
+                            "MCP 连接中…"
+                        } else {
+                            "说说你想让车做什么…"
+                        },
+                    )
+                },
                 enabled = !state.running,
                 maxLines = 3,
                 shape = RoundedCornerShape(22.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(
                 onClick = onSend,
-                enabled = !state.running && state.input.isNotBlank(),
+                enabled = canSend,
                 modifier = Modifier.size(52.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送")

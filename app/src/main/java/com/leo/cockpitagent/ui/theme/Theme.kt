@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/** 座舱深色配色,深蓝底 + 青色高亮。 */
 private val CockpitColors = darkColorScheme(
     primary = Color(0xFF56E0C8),
     onPrimary = Color(0xFF003731),
@@ -25,6 +26,7 @@ private val CockpitColors = darkColorScheme(
     onError = Color(0xFF3A0000),
 )
 
+/** 全局主题入口。 */
 @Composable
 fun CockpitAgentTheme(content: @Composable () -> Unit) {
     MaterialTheme(

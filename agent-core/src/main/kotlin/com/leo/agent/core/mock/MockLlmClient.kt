@@ -14,15 +14,18 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * 确定性脚本模型：按关键词和当前步骤吐出工具调用，最后流式输出总结。
+ * 确定性脚本模型:按关键词和当前步骤吐出工具调用,最后流式输出总结。
+ * 这样 demo 不依赖网络和真实 API Key,录屏不会翻车。
  *
- * 这样 demo 不依赖网络和真实 API Key，视频录制不会翻车。
+ * @param stepDelayMs 每次工具调用前的停顿
+ * @param tokenDelayMs 每个文本块的流式间隔
  */
 class MockLlmClient(
     private val stepDelayMs: Long = 220,
     private val tokenDelayMs: Long = 24,
 ) : LlmClient {
 
+    /** 根据用户关键词选择流程,再按当前步骤决定下一动作。 */
     override fun stream(
         systemPrompt: String,
         messages: List<ChatMessage>,
@@ -30,6 +33,7 @@ class MockLlmClient(
     ): Flow<LlmEvent> = flow {
         delay(stepDelayMs)
 
+        // 当前用户消息之后已经产生了几轮模型回复,即流程走到第几步。
         val lastUserIndex = messages.indexOfLast { it is ChatMessage.User }
         val step = messages.drop(lastUserIndex + 1).count { it is ChatMessage.Assistant }
         val userText = messages.lastOrNull { it is ChatMessage.User }
@@ -47,6 +51,7 @@ class MockLlmClient(
         emit(LlmEvent.Done)
     }
 
+    /** 出行规划流程:车况 -> 天气 -> 建日程 -> 总结。 */
     private suspend fun FlowCollector<LlmEvent>.emitTripFlow(
         step: Int,
         messages: List<ChatMessage>,
@@ -73,6 +78,7 @@ class MockLlmClient(
         }
     }
 
+    /** 调空调流程:先读车况,再设置温度。 */
     private suspend fun FlowCollector<LlmEvent>.emitClimateFlow(
         step: Int,
         messages: List<ChatMessage>,
@@ -89,6 +95,7 @@ class MockLlmClient(
         }
     }
 
+    /** 开窗流程:先读车况,再请求开窗,最后解释安全策略结果。 */
     private suspend fun FlowCollector<LlmEvent>.emitWindowFlow(
         step: Int,
         messages: List<ChatMessage>,
@@ -107,6 +114,7 @@ class MockLlmClient(
         }
     }
 
+    /** 发出一次工具调用事件。 */
     private suspend fun FlowCollector<LlmEvent>.emitTool(
         name: String,
         callId: String,
@@ -116,6 +124,7 @@ class MockLlmClient(
         emit(LlmEvent.ToolCallReady(ToolCall(callId, name, arguments)))
     }
 
+    /** 把文本按小块流式发出,模拟真实模型打字效果。 */
     private suspend fun FlowCollector<LlmEvent>.streamText(text: String) {
         text.chunked(6).forEach { chunk ->
             emit(LlmEvent.TextDelta(chunk))
@@ -123,6 +132,7 @@ class MockLlmClient(
         }
     }
 
+    /** 根据最后一个工具结果生成出行总结,拒绝和失败不谎报成功。 */
     private fun finalTripText(messages: List<ChatMessage>): String {
         val lastTool = messages.lastOrNull { it is ChatMessage.Tool } as? ChatMessage.Tool
         val content = lastTool?.content.orEmpty()
@@ -139,6 +149,7 @@ class MockLlmClient(
         }
     }
 
+    /** 根据最后一个工具结果生成开窗总结。 */
     private fun finalWindowText(messages: List<ChatMessage>): String {
         val lastTool = messages.lastOrNull { it is ChatMessage.Tool } as? ChatMessage.Tool
         val content = lastTool?.content.orEmpty()
