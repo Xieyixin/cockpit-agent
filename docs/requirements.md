@@ -8,9 +8,9 @@
 | 项 | 内容 |
 |---|---|
 | 项目 | CoPilot — 座舱 Agent 手机验证端 |
-| 当前版本 | v0.2 |
-| 最后更新 | 2026-12-04 |
-| 状态 | MVP 骨架 + MCP 工具层已完成,按四周排期迭代 |
+| 当前版本 | v0.3 |
+| 最后更新 | 2026-12-10 |
+| 状态 | MVP 骨架 + MCP 工具层 + A2UI 渲染演示已完成,按四周排期迭代 |
 | 维护方式 | 只增不改历史行;状态变化直接更新对应行,并在变更记录追加一条 |
 
 ## 1. 背景与目标
@@ -88,6 +88,8 @@
 | FR-24 | 端云 | 本地意图路由,简单指令离线执行 | P2 | 计划中 | 断网时仍能执行预设指令 |
 | FR-25 | MCP | 工具调用走 MCP 协议(JSON-RPC over stdio) | P0 | 已完成 | `initialize → tools/list → tools/call` 全链路;App 显示 MCP 工具数;独立 Server 可通过 stdio 冒烟 |
 | FR-26 | MCP | 客户端风险策略不盲信服务端 annotations | P0 | 已完成 | 已知工具用本地白名单;未知工具默认按不可逆处理,必须审批 |
+| FR-27 | A2UI | 实现 A2UI v0.9.1 协议子集:消息解析、数据模型、表面状态、动作构造 | P1 | 已完成 | 支持 createSurface/updateComponents/updateDataModel/deleteSurface;支持路径绑定、formatString、动作 context 解析;`:a2ui-core:test` 全绿 |
+| FR-28 | A2UI | Compose 渲染演示页:流式渲染、双向绑定、动作闭环 | P1 | 已完成 | 内置 JSONL 逐条渲染;滑杆/勾选写回数据模型;点「应用」生成 action 并模拟 Agent 回传 updateDataModel;未知组件降级显示 |
 
 ## 4. 非功能需求
 
@@ -131,6 +133,7 @@ MVP(v0.1)完成条件:
 |---|---|---|---|
 | 2026-12-04 | v0.1 | 建立需求文档,登记 MVP 与后续需求 | 项目骨架完成,需要统一需求入口 |
 | 2026-12-04 | v0.2 | 工具层改为 MCP 协议;新增 `mcp-core`、`mcp-server`;登记 FR-25、FR-26 | 用户要求工具调用使用 MCP 协议 |
+| 2026-12-10 | v0.3 | 新增 `a2ui-core` 与 A2UI 渲染演示页;登记 FR-27、FR-28 | 学习并验证 Agent 生成式 UI 协议,补 P1 能力 |
 
 ## 8. 如何新增需求
 
@@ -162,6 +165,7 @@ MVP(v0.1)完成条件:
 ## 9. 关联文档
 
 - 实现规格:`docs/agent-app-spec.md`
+- A2UI 演示说明:`docs/a2ui-demo.md`
 - 四周排期:`docs/agent-app-4week-plan.md`
 - 项目说明:`README.md`
 - 本地 8 周学习计划:`notes/agent-harness-8周计划.md`

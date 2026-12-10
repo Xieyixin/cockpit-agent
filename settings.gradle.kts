@@ -22,4 +22,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "cockpit-agent"
-include(":app", ":agent-core", ":mcp-core", ":mcp-server")
+include(":app", ":agent-core", ":mcp-core", ":mcp-server", ":a2ui-core")

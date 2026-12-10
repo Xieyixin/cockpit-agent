@@ -76,6 +76,7 @@ fun ChatScreen(
     onApprove: () -> Unit,
     onDeny: () -> Unit,
     onReset: () -> Unit,
+    onOpenA2ui: () -> Unit,
 ) {
     // 消息列表滚动状态。
     val listState = rememberLazyListState()
@@ -116,6 +117,9 @@ fun ChatScreen(
 
                     // MCP 工具层连接状态。
                     McpBadge(state.mcp)
+                    TextButton(onClick = onOpenA2ui) {
+                        Text("A2UI", style = MaterialTheme.typography.labelMedium)
+                    }
                     IconButton(onClick = onReset) {
                         Icon(Icons.Default.Refresh, contentDescription = "重置会话")
                     }

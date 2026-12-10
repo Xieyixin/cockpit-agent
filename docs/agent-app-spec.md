@@ -27,6 +27,7 @@
 |---|---|---|---|
 | 聊天页 | MVP（已完成） | 消息流、流式 token、工具卡片、风险标签、建议问句、错误态 | 三条流程可完整演示 |
 | 审批弹层 | MVP（已完成） | 工具名、风险等级、完整参数、允许/拒绝 | 拒绝后 Agent 不谎报成功 |
+| A2UI 演示页 | v0.3（已完成） | 协议消息流式渲染、双向绑定、动作回传、协议日志 | 调温并应用后看到 action 与回传 status |
 | 设置页 | W2 | Provider、Base URL、模型、BYOK、Mock/Live 切换 | Key 加密存储，不落日志 |
 | 语音态 | W3 | 按住说话、识别中、TTS 播报、打断 | 语音完成一次车控 |
 | 车机横屏 | W4 | 大触控目标、深色、免手操作、驾驶中限制 | 横屏可完成一次出行规划 |
@@ -60,7 +61,8 @@ AgentSession           完整历史（跨轮次）
 | `agent-core` | Loop、消息模型、工具抽象、审批、上下文 | 只依赖 coroutines + serialization |
 | `mcp-core` | JSON-RPC、stdio 传输、MCP 客户端/服务端、工具适配 | `agent-core` |
 | `mcp-server` | 独立 stdio MCP Server | `mcp-core`、`agent-core` |
-| `app` | Compose UI、ViewModel、进程内 MCP 组装 | `agent-core`、`mcp-core` |
+| `a2ui-core` | A2UI v0.9.1 消息解析、数据模型、表面状态、动作构造 | 只依赖 serialization |
+| `app` | Compose UI、ViewModel、进程内 MCP 组装、A2UI 渲染器 | `agent-core`、`mcp-core`、`a2ui-core` |
 | 未来 `tools-android` | Calendar / Notification / Intent / 车控适配 | Android SDK |
 
 核心契约：

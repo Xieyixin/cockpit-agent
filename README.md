@@ -1,8 +1,8 @@
 # CoPilot — 座舱 Agent 手机验证端
 
-自己实现的 Agent Loop + MCP 工具协议 + Jetpack Compose UI，用来验证「座舱 Agent」在手机端的编排、工具调用、风险审批与可观测性。
+自己实现的 Agent Loop + MCP 工具协议 + A2UI 生成式 UI + Jetpack Compose UI，用来验证「座舱 Agent」在手机端的编排、工具调用、风险审批与可观测性。
 
-当前模型是 **Mock**：不依赖网络和 API Key，三条演示流程走确定性脚本。工具层已经改为 **MCP 协议**：客户端通过 JSON-RPC 发现和调用工具。
+当前模型是 **Mock**：不依赖网络和 API Key，三条演示流程走确定性脚本。工具层已经改为 **MCP 协议**：客户端通过 JSON-RPC 发现和调用工具。聊天页右上角还有 **A2UI** 演示：Agent 用声明式 JSON 描述界面，客户端用 Compose 原生组件渲染。
 
 ## 当前状态
 
@@ -19,11 +19,15 @@
 - `:mcp-server`：独立 MCP Server
   - 通过 stdio 暴露 5 个模拟车控工具
   - 可用 MCP Inspector / 其他 MCP 客户端验证
+- `:a2ui-core`：A2UI v0.9.1 协议子集
+  - 四类消息解析、JSON Pointer 数据模型、`formatString`、action 构造
+  - 纯 Kotlin/JVM，7 个单元测试
 - `:app`：Compose Material 3 聊天界面
   - 启动时连接进程内 MCP Server，完成握手和工具发现
   - 流式输出、工具调用卡片、风险标签、审批弹窗、MCP 状态徽标
-- 测试：`agent-core` 3 个、`mcp-core` 3 个，全部通过
-- `:app:assembleDebug` 构建通过
+  - A2UI 演示页：内置空调面板 JSONL 流式渲染、双向绑定、动作回传
+- 测试：`agent-core` 3 个、`mcp-core` 4 个、`a2ui-core` 7 个，全部通过
+- `:app:assembleDebug` 构建通过（v0.3.0）
 - ⚠️ 本机没有 AVD / 连接设备，**尚未在真机或模拟器上启动**；APK 已产出，可直接安装验证
 
 ## 快速开始
@@ -68,6 +72,21 @@ mcp-server/build/install/mcp-server/bin/mcp-server
 | 把车窗打开透透气 | `car_status` → `window_control` | 安全关键操作：先审批，再被车速策略拦截 |
 
 审批弹层会显示工具名、风险等级和完整参数；拒绝后 Agent 会明确说“没有创建/没有执行”，不会假装成功。
+
+## A2UI 渲染演示
+
+聊天页右上角点 **A2UI** 进入。页面上的空调面板由内置 JSONL 逐条渲染，不是写死的 Compose 布局：
+
+```text
+createSurface → updateComponents ×2 → updateDataModel
+用户拖动滑杆 / 勾选 → action → 模拟 Agent → updateDataModel
+```
+
+可以看到流式渲染、数据双向绑定、动作 context 解析和模拟 Agent 回传。实现是 **v0.9.1 协议子集**：四类消息、Text/Row/Column/List/Card/Button/CheckBox/TextField/Slider/Divider，未知组件降级为占位。
+
+![A2UI 空调面板演示](docs/images/a2ui-demo.png)
+
+细节见 `docs/a2ui-demo.md`。
 
 ## 架构
 
@@ -157,23 +176,34 @@ cockpit-agent/
 │       ├── StdioMcpTransport.kt         # stdio 传输
 │       └── McpToolAdapter.kt            # 远程工具 → 本地 Tool + 风险策略
 ├── mcp-server/                          # 独立 stdio MCP Server
+├── a2ui-core/                           # A2UI v0.9.1 协议子集
+│   └── src/main/kotlin/com/leo/a2ui/
+│       ├── A2uiParser.kt                # JSONL → 强类型消息
+│       ├── A2uiSurface.kt               # 组件表 + 数据模型状态
+│       ├── A2uiDataModel.kt             # 路径绑定 / formatString
+│       └── A2uiActions.kt               # action context 构造
 ├── app/                                 # Compose UI
-│   └── src/main/java/com/leo/cockpitagent/
-│       ├── MainActivity.kt
-│       ├── agent/McpAgentRuntime.kt     # 进程内 MCP 组装
-│       └── ui/                          # ChatScreen / ChatViewModel / UiModels / theme
-└── docs/                                # 需求、规格、排期
+│   └── src/main/
+│       ├── assets/a2ui/climate_demo.jsonl   # 内置演示脚本
+│       └── java/com/leo/cockpitagent/
+│           ├── MainActivity.kt
+│           ├── agent/McpAgentRuntime.kt     # 进程内 MCP 组装
+│           ├── a2ui/                        # 渲染器 / 演示页 / ViewModel
+│           └── ui/                          # ChatScreen / ChatViewModel / UiModels / theme
+└── docs/                                # 需求、规格、A2UI 说明、排期
 ```
 
 ## 文档
 
 - 需求文档（需求入口、优先级、状态、变更记录）：`docs/requirements.md`
 - 详细规格（页面、工具 schema、风险策略、10 个评测场景）：`docs/agent-app-spec.md`
+- A2UI 演示说明（协议子集、代码结构、安全降级）：`docs/a2ui-demo.md`
 - 四周排期与 8 周计划映射：`docs/agent-app-4week-plan.md`
 
 ## Roadmap
 
 - [x] MCP 工具协议（客户端 + 服务端 + 独立 Server）
+- [x] A2UI v0.9.1 协议子集与渲染演示
 - [ ] 真机跑通并修 UI 细节
 - [ ] 真实 LLM 适配器（SSE）+ BYOK 设置页
 - [ ] 语音输入 / TTS
@@ -187,4 +217,5 @@ cockpit-agent/
 - 车控、天气、日历全部是内存 mock，不代表真实车辆行为。
 - 没有真实 API Key，live 模式尚未联调。
 - App 目前用进程内 MCP Server 桥接，尚未接远程 HTTP MCP Server。
+- A2UI 只实现 v0.9.1 子集，未接官方 SDK/完整 catalog，也没有 JSON Schema 校验。
 - 没有无障碍自动化、没有多 Agent。

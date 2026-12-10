@@ -14,8 +14,8 @@ android {
         applicationId = "com.leo.cockpitagent"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Debug 不混淆,Release 预留混淆配置。
@@ -49,9 +49,10 @@ kotlin {
 }
 
 dependencies {
-    // 本地 Agent 核心模块和 MCP 协议实现。
+    // 本地 Agent 核心、MCP 协议实现和 A2UI 协议子集。
     implementation(project(":agent-core"))
     implementation(project(":mcp-core"))
+    implementation(project(":a2ui-core"))
 
     // Compose BOM 统一所有 Compose 库的版本。
     implementation(platform("androidx.compose:compose-bom:2025.09.01"))
