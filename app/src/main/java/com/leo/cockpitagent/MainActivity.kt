@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
                             onDataChange = vm::onDataChange,
                             localFunctions = vm.localFunctions,
                             functionCatalog = vm.functionCatalog,
+                            onToggleMock = vm::setUseMock,
+                            onApiKeyChange = vm::updateApiKey,
                         )
                     }
                 }

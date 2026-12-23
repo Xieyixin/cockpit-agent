@@ -195,3 +195,20 @@ adb shell am start -n com.leo.cockpitagent/.MainActivity --ez a2ui true
 - `./gradlew :a2ui-core:test` 全绿（7 个用例）。
 - `./gradlew :app:assembleDebug` 通过。
 - 真机验证（2026-12-10）：4 条消息播放完出现面板；拖到 26°C、勾选座椅加热后点「应用」，action 中 `temperature=26`、`seatHeating=true`，模拟回传后状态变为“已应用：目标 26°C，座椅加热开启”。
+
+## 10. 真实大模型模式（DeepSeek）
+
+- 演示页顶部「模型来源」可切换 **Mock 模式**（默认，播放内置 `climate_demo.jsonl`，即原演示流程）与 **真实大模型**。
+- 选择真实大模型后填入 DeepSeek API Key（`sk-...`），点「调用 DeepSeek 生成卡片」或键盘 Done 即可；Key 与模式保存在本机 SharedPreferences（`a2ui_llm_settings`），不上传、不写日志。
+- 真实模式每次生成都会读取 `MockVehicleManager.getWeatherInfo()` 与 `MockVehicleManager.getClimateState()`（目标温度、座椅加热），由 `A2uiPromptBuilder` 组装系统/用户提示词：
+  - 系统提示词约定 A2UI v0.9.1 JSONL 格式、可用组件目录（Text/Row/Column/Card/Slider/CheckBox/Button/Divider 等）、本地函数目录 `applyClimate`/`dismiss` 与固定数据路径；
+  - 要求模型输出「上半部分天气 → 中间是否开空调/座椅加热的建议 → 下半部分温度滑杆、座椅加热复选框、应用/取消按钮」的一张卡片。
+- `DeepSeekClient` 用 `HttpURLConnection` 直连 `https://api.deepseek.com/chat/completions`（`stream=true`），解析 SSE 的 `choices[0].delta.content`；`A2uiDemoViewModel` 按行切分并逐条解析应用，兼容代码块标记与跨行 JSON，原文展示在「大模型原始输出」卡片。
+- 「应用」仍是本地 `functionCall`，直接写 `MockVehicleManager`，不依赖大模型；模型或网络失败时只提示错误，不影响车控。
+- 新增/修改文件：`LlmSettings.kt`、`DeepSeekClient.kt`、`A2uiPromptBuilder.kt`、`A2uiDemoViewModel.kt`、`A2uiDemoScreen.kt`、`MainActivity.kt`、`MockVehicleManager.kt`。
+
+### 10.1 车辆状态一致性修复（2026-12-23）
+
+- 提示词要求初始数据模型的 `climate.targetTemperature` / `climate.seatHeating` **原样使用当前车辆值**，推荐值只写在中间建议里，避免重新生成时卡片显示模型推荐值而不是刚调好的温度。
+- 模型输出的 `applyClimate` 按钮 args 在客户端强制规范化为路径绑定（`{"path":"/climate/targetTemperature"}`、`{"path":"/climate/seatHeating"}`），防止模型写死字面量导致拖动滑杆后再点「应用」仍下发旧值。
+- 真实模式新增「本次传给 DeepSeek 的车辆上下文」卡片，可直接核对模型读到的温度与座椅加热状态。

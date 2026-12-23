@@ -1,5 +1,6 @@
 package com.leo.cockpitagent.manager
 
+import com.leo.cockpitagent.model.WeatherInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,7 +9,7 @@ import kotlinx.coroutines.flow.update
 /** 模拟车控状态,替代真实 VHAL/CarPropertyManager 的可观察属性。 */
 data class MockClimateState(
     /** 空调目标温度,单位摄氏度。 */
-    val targetTemperature: Int = 24,
+    val targetTemperature: Int = 16,
     /** 座椅加热是否开启。 */
     val seatHeating: Boolean = false,
 )
@@ -31,4 +32,22 @@ object MockVehicleManager {
     fun setHeating(heating: Boolean) {
         _climate.update { it.copy(seatHeating = heating) }
     }
+
+    /** 获取当前车控状态快照,供提示词与界面读取。 */
+    fun getClimateState(): MockClimateState = _climate.value
+
+    /**
+     * 获取当前天气
+     */
+    fun getWeatherInfo() = WeatherInfo()
+
+    /**
+     * 获取空调温度
+     */
+    fun getClimateTemperature(): Int = _climate.value.targetTemperature
+
+    /**
+     * 获取座椅加热状态
+     */
+    fun getHeatingState(): Boolean = _climate.value.seatHeating
 }

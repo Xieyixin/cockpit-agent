@@ -92,6 +92,7 @@
 | FR-28 | A2UI | Compose 渲染演示页:流式渲染、双向绑定、动作闭环 | P1 | 已完成 | 内置 JSONL 逐条渲染;滑杆/勾选写回数据模型;点「应用」生成 action 并模拟 Agent 回传 updateDataModel;未知组件降级显示 |
 | FR-29 | A2UI | 「应用」动作本地执行:温度写 MockVehicleManager,座椅加热调 setHeating | P1 | 已完成 | 「应用」「取消」使用 `functionCall` 本地白名单直接执行,不经过 Agent;大模型离线时车控仍可用;演示页展示模拟车辆当前温度与座椅加热状态 |
 | FR-30 | A2UI | 本地函数目录契约:声明名称、说明、参数 Schema 并序列化为 Agent 提示词 | P1 | 已完成 | `LocalFunctionCatalog` 与执行白名单一一对应,启动时校验;演示页展示目录;可输出可注入提示词的 JSON |
+| FR-31 | A2UI | 接入真实大模型生成 A2UI:Mock 开关(默认 Mock)、填 DeepSeek API Key 走真实模式 | P0 | 已完成 | Mock=true 播放内置脚本(原流程);Mock=false 时读取 MockVehicleManager 天气与空调状态注入提示词,流式解析 DeepSeek 返回的 JSONL 并渲染「天气 + 空调建议 + 温度/座椅加热控制」卡片;Key 只存本机 |
 
 ## 4. 非功能需求
 
@@ -139,6 +140,7 @@ MVP(v0.1)完成条件:
 | 2026-12-10 | v0.4 | A2UI「应用」接入 MockVehicleManager,温度与座椅加热分别下发;登记 FR-29 | 演示界面动作落到真实车控链路的模拟版本 |
 | 2026-12-10 | v0.5 | 「应用」改为 `functionCall` 本地执行;渲染器增加本地函数白名单与 `event` 分流;更新 FR-29 验收标准 | 确定性车控不应依赖大模型,模型/网络故障时仍需可用 |
 | 2026-12-10 | v0.6 | 新增 `LocalFunctionCatalog` 函数目录与提示词序列化;演示页展示契约;登记 FR-30 | 让注入模型的白名单与本地执行白名单同源,避免名称漂移 |
+| 2026-12-23 | v0.7 | 新增 DeepSeek 流式客户端、提示词构造、模型设置持久化;A2UI 演示页增加 Mock/真实模式切换与 Key 输入;登记 FR-31 | 领导演示需要展示真实大模型生成 A2UI 卡片,同时保留 Mock 流程 |
 
 ## 8. 如何新增需求
 

@@ -73,8 +73,6 @@ dependencies {
 
     // 协程。
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("androidx.compose.ui:ui:1.13.1")
-    implementation("androidx.compose.runtime:runtime:1.13.1")
 
     // 仅 Debug 使用的 Compose 预览工具。
     debugImplementation("androidx.compose.ui:ui-tooling")
