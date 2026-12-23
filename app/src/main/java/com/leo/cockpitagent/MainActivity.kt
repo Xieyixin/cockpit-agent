@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
                             onReplay = vm::replay,
                             onAction = vm::onAction,
                             onDataChange = vm::onDataChange,
+                            localFunctions = vm.localFunctions,
+                            functionCatalog = vm.functionCatalog,
                         )
                     }
                 }

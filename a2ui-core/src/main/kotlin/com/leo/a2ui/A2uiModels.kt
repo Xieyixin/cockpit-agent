@@ -78,6 +78,28 @@ data class A2uiComponent(
     }
 }
 
+/** 渲染端本地函数调用,只执行 host 白名单里的函数,不发给 Agent。 */
+data class A2uiFunctionCall(
+    /** 本地函数名,例如 applyClimate。 */
+    val name: String,
+    /** 触发动作的组件 ID。 */
+    val sourceComponentId: String,
+    /** 已解析的数据绑定参数。 */
+    val args: JsonObject = JsonObject(emptyMap()),
+) {
+    /** 转成便于日志展示的 JSON。 */
+    fun toJson(): JsonObject = buildJsonObject {
+        put(
+            "functionCall",
+            buildJsonObject {
+                put("call", name)
+                put("sourceComponentId", sourceComponentId)
+                put("args", args)
+            },
+        )
+    }
+}
+
 /** 渲染端回传给 Agent 的用户动作。 */
 data class A2uiAction(
     /** 动作名,例如 applyClimate。 */

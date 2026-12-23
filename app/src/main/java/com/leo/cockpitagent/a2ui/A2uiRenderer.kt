@@ -1,5 +1,6 @@
 package com.leo.cockpitagent.a2ui
 
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import com.leo.a2ui.A2uiAction
+import com.leo.a2ui.A2uiActions
 import com.leo.a2ui.A2uiComponent
+import com.leo.a2ui.A2uiFunctionCall
 import com.leo.a2ui.A2uiSurface
 import com.leo.a2ui.JsonPointers
 import com.leo.a2ui.asBoolean
@@ -43,16 +47,19 @@ private const val MAX_DEPTH = 24
 
 /** 单个容器最多渲染的子节点数,防止组件树爆炸。 */
 private const val MAX_CHILDREN = 64
+private const val TAG = "A2uiRenderer"
 
 /** 把 A2UI 组件树渲染成 Compose 原生组件。 */
 @Composable
 fun A2uiSurfaceView(
     /** 当前表面状态。 */
     surface: A2uiSurface,
-    /** 用户动作回调,由调用方转给 Agent。 */
-    onAction: (com.leo.a2ui.A2uiAction) -> Unit,
+    /** 服务端动作回调,由调用方转给 Agent。 */
+    onAction: (A2uiAction) -> Unit,
     /** 输入组件写回数据模型的回调,参数为绝对路径和新值。 */
     onDataChange: (String, JsonElement) -> Unit,
+    /** 本地动作白名单:命中则直接执行,不经过 Agent。 */
+    localFunctions: Map<String, (A2uiFunctionCall) -> Unit> = emptyMap(),
     /** 外层修饰符。 */
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +80,7 @@ fun A2uiSurfaceView(
         scope = null,
         onAction = onAction,
         onDataChange = onDataChange,
+        localFunctions = localFunctions,
         ancestors = emptySet(),
         depth = 0,
         modifier = modifier,
@@ -88,10 +96,12 @@ private fun A2uiNode(
     componentId: String,
     /** 当前列表作用域,根作用域为 null。 */
     scope: String?,
-    /** 动作回调。 */
-    onAction: (com.leo.a2ui.A2uiAction) -> Unit,
+    /** 服务端动作回调。 */
+    onAction: (A2uiAction) -> Unit,
     /** 数据回写回调。 */
     onDataChange: (String, JsonElement) -> Unit,
+    /** 本地动作白名单。 */
+    localFunctions: Map<String, (A2uiFunctionCall) -> Unit>,
     /** 当前渲染路径上的组件 ID,用于检测环。 */
     ancestors: Set<String>,
     /** 当前递归深度。 */
@@ -133,13 +143,13 @@ private fun A2uiNode(
                 if (weight != null && weight > 0f) {
                     Box(Modifier.weight(weight)) {
                         A2uiNode(
-                            surface, ref.id, ref.scope, onAction, onDataChange,
+                            surface, ref.id, ref.scope, onAction, onDataChange, localFunctions,
                             nextAncestors, depth + 1,
                         )
                     }
                 } else {
                     A2uiNode(
-                        surface, ref.id, ref.scope, onAction, onDataChange,
+                        surface, ref.id, ref.scope, onAction, onDataChange, localFunctions,
                         nextAncestors, depth + 1,
                     )
                 }
@@ -156,13 +166,13 @@ private fun A2uiNode(
                 if (weight != null && weight > 0f) {
                     Box(Modifier.weight(weight)) {
                         A2uiNode(
-                            surface, ref.id, ref.scope, onAction, onDataChange,
+                            surface, ref.id, ref.scope, onAction, onDataChange, localFunctions,
                             nextAncestors, depth + 1,
                         )
                     }
                 } else {
                     A2uiNode(
-                        surface, ref.id, ref.scope, onAction, onDataChange,
+                        surface, ref.id, ref.scope, onAction, onDataChange, localFunctions,
                         nextAncestors, depth + 1,
                     )
                 }
@@ -176,7 +186,7 @@ private fun A2uiNode(
         ) {
             for (ref in childRefs(surface, component, scope)) {
                 A2uiNode(
-                    surface, ref.id, ref.scope, onAction, onDataChange,
+                    surface, ref.id, ref.scope, onAction, onDataChange, localFunctions,
                     nextAncestors, depth + 1,
                 )
             }
@@ -197,6 +207,7 @@ private fun A2uiNode(
                         scope = scope,
                         onAction = onAction,
                         onDataChange = onDataChange,
+                        localFunctions = localFunctions,
                         ancestors = nextAncestors,
                         depth = depth + 1,
                     )
@@ -206,9 +217,18 @@ private fun A2uiNode(
 
         "Button" -> {
             val onClick: () -> Unit = {
-                com.leo.a2ui.A2uiActions
-                    .fromComponent(component, surface.surfaceId, surface.dataModel, scope)
-                    ?.let(onAction)
+                Log.d(TAG,"component is $component dataModel is ${surface.dataModel} scope is $scope localFun is ${localFunctions.keys}")
+                // 本地动作优先:命中白名单直接执行,模型离线也能用。
+                val localCall = A2uiActions.functionCallFrom(component, surface.dataModel, scope)
+                Log.d(TAG,"local Call is $localCall")
+                if (localCall != null) {
+                    localFunctions[localCall.name]?.invoke(localCall)
+                } else {
+                    // 服务端动作才回传给 Agent。
+                    A2uiActions
+                        .fromComponent(component, surface.surfaceId, surface.dataModel, scope)
+                        ?.let(onAction)
+                }
                 Unit
             }
             val label: @Composable () -> Unit = {
@@ -220,6 +240,7 @@ private fun A2uiNode(
                         scope = scope,
                         onAction = onAction,
                         onDataChange = onDataChange,
+                        localFunctions = localFunctions,
                         ancestors = nextAncestors,
                         depth = depth + 1,
                     )

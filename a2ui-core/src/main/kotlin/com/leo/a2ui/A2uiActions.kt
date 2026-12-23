@@ -43,4 +43,31 @@ object A2uiActions {
             context = context,
         )
     }
+
+    /** 读取 Button 的 action.functionCall,解析 args 里的数据绑定。 */
+    fun functionCallFrom(
+        /** 触发动作的组件。 */
+        component: A2uiComponent,
+        /** 用于解析 args 的数据模型。 */
+        dataModel: A2uiDataModel,
+        /** 当前列表作用域,根作用域传 null。 */
+        scope: String? = null,
+    ): A2uiFunctionCall? {
+        val action = component.properties["action"] as? JsonObject ?: return null
+        val functionCall = action["functionCall"] as? JsonObject ?: return null
+        val name = (functionCall["call"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val rawArgs = functionCall["args"] as? JsonObject ?: JsonObject(emptyMap())
+
+        val args = buildJsonObject {
+            rawArgs.forEach { (key, rawValue) ->
+                put(key, dataModel.resolve(rawValue, scope) ?: JsonNull)
+            }
+        }
+
+        return A2uiFunctionCall(
+            name = name,
+            sourceComponentId = component.id,
+            args = args,
+        )
+    }
 }

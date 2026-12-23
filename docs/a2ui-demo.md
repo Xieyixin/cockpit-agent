@@ -14,7 +14,9 @@ Agent / Mock 脚本
   ├─ updateComponents    发扁平组件表（可多次、可乱序，按 id 引用）
   ├─ updateDataModel     发数据（组件通过路径绑定）
   └─ 用户交互
-        └─ action ──────► 模拟 Agent
+        ├─ functionCall ──► 本地函数白名单 ──► MockVehicleManager
+        │                    （不经过 Agent，模型离线也能用）
+        └─ event ─────────► Agent（仅开放式动作）
                               └─ updateDataModel（回传结果，界面自动刷新）
 ```
 
@@ -22,8 +24,9 @@ Agent / Mock 脚本
 
 1. **流式渲染**：消息一条条到达，界面从半成品逐步补全。
 2. **双向绑定**：拖动温度滑杆、勾选座椅加热，会立刻写进本地数据模型。
-3. **动作回传**：点「应用」生成标准 `action`，context 里的值已从数据模型解析。
-4. **Agent 回传**：模拟 Agent 收到动作后发 `updateDataModel`，底部状态文案自动变化。
+3. **本地动作**：点「应用」生成 `functionCall`，args 已从数据模型解析，由 host 白名单直接执行。
+4. **落到车控**：温度调用 `MockVehicleManager.setClimateTemperature`，座椅加热调用 `MockVehicleManager.setHeating`；页面下方的「模拟车控状态」立刻更新，**不经过大模型**。
+5. **离线可用**：模型或网络不可用时，已渲染的页面和本地车控照常工作；只有 `event` 类开放式动作才依赖 Agent。
 
 ![A2UI 空调面板演示](images/a2ui-demo.png)
 
@@ -33,10 +36,12 @@ Agent / Mock 脚本
 2. 点右上角 **A2UI**。
 3. 等 4 条消息播放完（约 1 秒），面板出现。
 4. 调温度 / 勾选座椅加热 → 点「应用」：
-   - 「动作回传」区域出现一条 Renderer → Agent 的 JSON。
-   - 约 0.6 秒后，「协议消息」多出第 5 条 updateDataModel。
-   - 底部状态文案变成“已应用：目标 24°C …”。
-5. 点右上角刷新图标可重播；返回箭头回到聊天页。
+   - 「动作日志」区域出现一条带「本地动作」前缀的 functionCall JSON。
+   - 「模拟车控状态」立刻变成刚才设定的温度与座椅加热开关。
+   - 底部状态文案立刻变成“已下发模拟车控：目标 24°C …”。
+   - 「协议消息」仍为 4 条：本地动作不产生 Agent 消息。
+5. 页面最后一张「本地函数目录」卡片，是接入真实 Agent 时要注入提示词的契约。
+6. 点右上角刷新图标可重播；返回箭头回到聊天页。
 
 也可以在命令行直接进入演示页（方便截图/调试）：
 
@@ -55,8 +60,10 @@ adb shell am start -n com.leo.cockpitagent/.MainActivity --ez a2ui true
 | `a2ui-core/.../A2uiSurface.kt` | 组件表 + 数据模型的不可变状态，应用单条消息 |
 | `a2ui-core/.../A2uiActions.kt` | 从 Button 的 action.event 构造 action，解析 context |
 | `app/.../a2ui/A2uiRenderer.kt` | Compose 递归渲染、组件白名单、深度/数量保护 |
-| `app/.../a2ui/A2uiDemoViewModel.kt` | 读 assets 脚本、流式播放、模拟 Agent 回传 |
-| `app/.../a2ui/A2uiDemoScreen.kt` | 演示页：渲染结果、动作日志、协议日志 |
+| `app/.../a2ui/A2uiDemoViewModel.kt` | 读 assets 脚本、流式播放、本地动作白名单、可选模拟 Agent 回传 |
+| `app/.../a2ui/A2uiDemoScreen.kt` | 演示页：渲染结果、模拟车控状态、动作日志、协议日志、函数目录 |
+| `app/.../a2ui/LocalFunctionCatalog.kt` | 本地函数声明（名称、说明、参数 Schema）及提示词序列化 |
+| `app/.../manager/MockVehicleManager.kt` | 模拟车辆：保存空调目标温度与座椅加热状态，替代真实 VHAL |
 | `app/src/main/assets/a2ui/climate_demo.jsonl` | 内置 4 条消息 |
 
 ## 4. 支持的协议子集
@@ -95,10 +102,41 @@ adb shell am start -n com.leo.cockpitagent/.MainActivity --ez a2ui true
 
 ### 4.4 动作
 
-- 只处理 `action.event`（发回 Agent 的服务端动作）。
-- `action.functionCall`（本地动作，如 openUrl）未实现，也不会执行。
-- `action` 包含：`name`、`surfaceId`、`sourceComponentId`、`timestamp`、`context`。
-- `context` 中的 `{path}` 在点击时解析成当前值。
+- `action.functionCall`：本地动作，先查 host 预注册的白名单，命中才执行；未注册的函数直接忽略，不执行任何代码。
+- `action.event`：服务端动作，解析 `context` 后交给 `onAction`，由调用方决定是否发给 Agent。
+- `functionCall.args` 中的 `{path}` 在点击时解析成当前值。
+- 演示里的「应用」「取消」都走 `functionCall`，因此大模型离线时车控仍然可用。
+
+### 4.5 本地函数目录（给 Agent 的契约）
+
+`app/.../a2ui/LocalFunctionCatalog.kt` 用 `LocalFunctionSpec` 声明本地可用函数：名称、用途说明、参数 JSON Schema。
+
+```json
+[
+  {
+    "name": "applyClimate",
+    "description": "应用空调目标温度与座椅加热状态；温度越界会被夹到 16-30°C。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "temperature": {"type": "integer", "minimum": 16, "maximum": 30},
+        "seatHeating": {"type": "boolean"}
+      },
+      "required": ["temperature", "seatHeating"]
+    }
+  },
+  {
+    "name": "dismiss",
+    "description": "取消本次空调设置，不提交任何参数。",
+    "parameters": {"type": "object", "properties": {}}
+  }
+]
+```
+
+- 生成 UI 前，把 `LocalFunctionCatalog.toPromptJson()` 和组件 catalog 一起注入 Agent 提示词，模型才知道可以写哪些 `functionCall`。
+- 点击时仍按 `localFunctions` 白名单查表执行；**目录只影响模型命中率，白名单才负责安全**。
+- `A2uiDemoViewModel` 启动时校验目录名称与实现表一一对应，防止“告诉了模型但本地没实现”；新增本地函数必须同时改两处。
+- 演示页最后的「本地函数目录」卡片展示的就是这份契约。
 
 ## 5. 内置脚本逐条说明
 
@@ -106,7 +144,7 @@ adb shell am start -n com.leo.cockpitagent/.MainActivity --ez a2ui true
 
 1. **createSurface**：`surfaceId=climate_panel`，catalog 指向官方 v0.9.1 basic catalog。
 2. **updateComponents**：先发 `root → Card → Column → 标题/说明/分割线/状态文案`。
-3. **updateComponents**：再发滑杆、复选框、两个按钮、结果文案。此时组件表才完整。
+3. **updateComponents**：再发滑杆、复选框、两个按钮、结果文案；按钮分别绑定 `applyClimate`、`dismiss` 本地动作。
 4. **updateDataModel**：写入 `/climate`，包含目标温度、座椅加热、状态文案。
 
 > 顺序刻意打散，用来验证“组件可以先到、数据可以后到、子组件可以晚到”的渐进渲染能力。
@@ -118,6 +156,7 @@ adb shell am start -n com.leo.cockpitagent/.MainActivity --ez a2ui true
 1. **声明式、无代码**：只解析 JSON，不执行 Agent 传来的任何脚本或表达式；函数是白名单实现。
 2. **组件白名单**：`when (component.type)` 只渲染已知类型，未知类型降级为占位。
 3. **引用保护**：渲染路径用 `ancestors` 检测环，`MAX_DEPTH=24` 限制深度，`MAX_CHILDREN=64` 限制单容器子节点数。
+4. **本地动作白名单**：只执行 host 预注册的 `functionCall`，未知函数忽略；确定性车控不把大模型放在关键路径上。
 4. **数据模型不越权**：`onDataChange` 只写本地 JSON，不触发网络或车控；真正的副作用必须走 action → Agent → 风险审批。
 5. **文案与输入分离**：输入组件写模型后，其他绑定同一路径的 Text 自动刷新，不需要 Agent 往返。
 

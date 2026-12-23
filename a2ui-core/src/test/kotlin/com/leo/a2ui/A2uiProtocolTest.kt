@@ -136,4 +136,31 @@ class A2uiProtocolTest {
         assertEquals(true, action.context["seatHeating"].asBoolean())
         assertTrue(action.toJson().toString().contains("applyClimate"))
     }
+
+    /** functionCall 的 args 同样从数据模型解析,且不会被当成服务端动作。 */
+    @Test
+    fun buildsLocalFunctionCallWithResolvedArgs() {
+        val component = A2uiComponent(
+            id = "apply_button",
+            type = "Button",
+            properties = mapOf(
+                "action" to Json.parseToJsonElement(
+                    """{"functionCall":{"call":"applyClimate","args":{"temperature":{"path":"/climate/temperature"},"seatHeating":{"path":"/climate/seatHeating"}}}}""",
+                ),
+            ),
+        )
+        val model = A2uiDataModel(
+            Json.parseToJsonElement(
+                """{"climate":{"temperature":26,"seatHeating":true}}""",
+            ) as JsonObject,
+        )
+
+        val call = A2uiActions.functionCallFrom(component, model)!!
+
+        assertEquals("applyClimate", call.name)
+        assertEquals(26.0, call.args["temperature"].asDouble())
+        assertEquals(true, call.args["seatHeating"].asBoolean())
+        // 本地动作不应同时生成发给 Agent 的 event。
+        assertNull(A2uiActions.fromComponent(component, "climate", model))
+    }
 }
